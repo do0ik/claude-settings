@@ -1,0 +1,101 @@
+name: test
+
+on:
+  push:
+    paths-ignore: ['README.md', 'config.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [cmd, powershell]
+    env:
+      # 한글과 공백이 들어간 사용자 폴더를 가정한다.
+      CLAUDE_CONFIG_DIR: ${{ github.workspace }}\..\한글 폴더\.claude
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: 설치 (cmd)
+        if: matrix.from == 'cmd'
+        shell: cmd
+        run: install.cmd
+      - name: 설치 (PowerShell)
+        if: matrix.from == 'powershell'
+        shell: powershell
+        run: .\install.cmd
+      - name: Git Bash가 있는 PC
+        shell: cmd
+        run: node test\verify.mjs gitbash
+      - name: 재실행
+        shell: cmd
+        run: install.cmd
+      - name: 멈춰야 할 때 멈추는지
+        shell: cmd
+        run: node test\guards.mjs
+      - name: 저장
+        shell: cmd
+        run: save.cmd
+      # git은 남기고 Git Bash만 없앤다.
+      - name: Git Bash가 없는 PC
+        shell: powershell
+        run: |
+          Rename-Item "$env:ProgramFiles\Git\bin\bash.exe" bash.off
+          .\install.cmd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test\verify.mjs powershell
+          exit $LASTEXITCODE
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLAUDE_CONFIG_DIR: ${{ github.workspace }}/../한글 폴더/.claude
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: ./install.sh
+      - run: node test/verify.mjs posix
+      - run: ./install.sh
+      - run: node test/guards.mjs
+      - run: ./save.sh
+
+  old-node:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, script: '.\install.cmd' }
+          - { os: ubuntu-latest, script: './install.sh' }
+    env:
+      CLAUDE_CONFIG_DIR: ${{ github.workspace }}/../claude-test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 18
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Node 18이면 안내하고 멈춘다
+        shell: pwsh
+        run: |
+          $out = ${{ matrix.script }} 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          if ($code -ne 1) { throw "종료 코드가 1이 아니다: $code" }
+          if ($out -notmatch '18\.' -or $out -notmatch '>=22') { throw '버전 안내가 없다' }
+          if (Test-Path "$env:CLAUDE_CONFIG_DIR/plugins/claude-hud") { throw 'HUD 설정이 만들어졌다' }
+          exit 0

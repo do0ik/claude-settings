@@ -1,0 +1,33 @@
+// 설치 결과를 검사하고, 등록된 statusLine을 Claude Code처럼 실행해 HUD가 나오는지 확인한다.
+// 사용법: node test/verify.mjs [posix|gitbash|powershell]
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { CLAUDE_DIR, REPO_CONFIG, readJson, sameFile } from '../lib.mjs';
+
+const shell = process.argv[2] ?? 'posix';
+assert(sameFile(REPO_CONFIG, path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'config.json')), '설정이 레포와 다르다');
+
+const { command } = readJson(path.join(CLAUDE_DIR, 'settings.json')).statusLine;
+console.log(`[${shell}] ${command}`);
+assert.equal(command.startsWith('exec "${CLAUDE_CONFIG_DIR'), shell === 'gitbash', '셸에 맞지 않는 형식이다');
+
+const input = JSON.stringify({
+  session_id: 'test', cwd: process.cwd(),
+  workspace: { current_dir: process.cwd(), project_dir: process.cwd() },
+  model: { id: 'test-model', display_name: 'TestModel' },
+  cost: { total_duration_ms: 3600000 },
+  context_window: { used_percentage: 23, context_window_size: 200000 },
+});
+const [program, args] = {
+  posix: ['bash', ['-c', command]],
+  gitbash: [path.join(process.env.ProgramFiles ?? '', 'Git', 'bin', 'bash.exe'), ['-c', command]],
+  powershell: ['powershell', ['-NoProfile', '-Command', command]],
+}[shell];
+const result = spawnSync(program, args, { input, encoding: 'utf8', env: { ...process.env, COLUMNS: '140' }, timeout: 30000 });
+console.log(result.stdout, result.stderr);
+assert.ifError(result.error);
+for (const text of ['TestModel', '23%', readJson(REPO_CONFIG).display.customLine]) {
+  assert(result.stdout.includes(text), `HUD에 "${text}"이(가) 없다`);
+}
+console.log('확인 완료');
