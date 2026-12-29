@@ -111,6 +111,17 @@ function windowsShell() {
   return candidates.some((file) => file && fs.existsSync(file)) ? 'gitbash' : 'powershell';
 }
 
+// claude-hud 0.23.0이 PowerShell용으로 등록하는 명령은 node나 사용자 폴더의 경로에 공백이 있으면 실행되지 않는다.
+// 기본 설치 위치인 C:\Program Files\nodejs도 해당하므로 경로를 작은따옴표로 묶은 명령으로 바꾼다.
+function quoteForPowerShell(hudDir) {
+  const file = path.join(CLAUDE_DIR, 'settings.json');
+  const settings = readJson(file);
+  const quote = (value) => `'${value.replace(/'/g, "''")}'`;
+  settings.statusLine.command = `& ${quote(process.execPath)} ${quote(path.join(hudDir, 'statusline.mjs'))}`;
+  fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+  console.log(`PowerShell용 명령으로 등록: ${settings.statusLine.command}`);
+}
+
 function ask(question) {
   const terminal = readline.createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve) => {
@@ -175,9 +186,11 @@ run(async () => {
   // 현재 node의 전체 경로가 기록된다.
   step('statusLine 연결');
   const args = ['install'];
-  if (WINDOWS) args.push('--shell', windowsShell());
+  const shell = WINDOWS ? windowsShell() : null;
+  if (shell) args.push('--shell', shell);
   if (replace) args.push('--replace');
   hud(file, args);
+  if (shell === 'powershell') quoteForPowerShell(path.dirname(facts.config.path));
 
   step('점검');
   const after = doctor(file);

@@ -45,12 +45,29 @@ jobs:
       - name: 저장
         shell: cmd
         run: save.cmd
+      - name: Program Files의 Node, Git Bash가 있는 PC
+        shell: powershell
+        run: |
+          $dir = "$env:ProgramFiles\node test"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item (Get-Command node).Source "$dir\node.exe"
+          & "$dir\node.exe" install.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test\verify.mjs gitbash
+          exit $LASTEXITCODE
       # git은 남기고 Git Bash만 없앤다.
       - name: Git Bash가 없는 PC
         shell: powershell
         run: |
           Rename-Item "$env:ProgramFiles\Git\bin\bash.exe" bash.off
           .\install.cmd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test\verify.mjs powershell
+          exit $LASTEXITCODE
+      - name: Program Files의 Node, Git Bash가 없는 PC
+        shell: powershell
+        run: |
+          & "$env:ProgramFiles\node test\node.exe" install.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test\verify.mjs powershell
           exit $LASTEXITCODE
