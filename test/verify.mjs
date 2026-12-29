@@ -3,12 +3,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { CLAUDE_DIR, REPO_CONFIG, readJson, sameFile } from '../lib.mjs';
+import { CLAUDE_DIR, SHARED, readJson } from '../core.mjs';
 
 const shell = process.argv[2] ?? 'posix';
-assert(sameFile(REPO_CONFIG, path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'config.json')), '설정이 레포와 다르다');
+const hud = readJson(path.join(SHARED, 'hud.json'));
+assert.deepEqual(readJson(path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'config.json')), hud, 'HUD 설정이 레포와 다르다');
 
-const { command } = readJson(path.join(CLAUDE_DIR, 'settings.json')).statusLine;
+const settings = readJson(path.join(CLAUDE_DIR, 'settings.json'));
+assert.equal(settings.language, readJson(path.join(SHARED, 'settings.json'))['settings.json'].language, '일반 설정이 적용되지 않았다');
+for (const id of readJson(path.join(SHARED, 'plugins.json')).plugins) assert(settings.enabledPlugins[id], `${id}이(가) 켜져 있지 않다`);
+
+const { command } = settings.statusLine;
 console.log(`[${shell}] ${command}`);
 assert.equal(command.startsWith('exec "${CLAUDE_CONFIG_DIR'), shell === 'gitbash', '셸에 맞지 않는 형식이다');
 
@@ -27,7 +32,7 @@ const [program, args] = {
 const result = spawnSync(program, args, { input, encoding: 'utf8', env: { ...process.env, COLUMNS: '140' }, timeout: 30000 });
 console.log(result.stdout, result.stderr);
 assert.ifError(result.error);
-for (const text of ['TestModel', '23%', readJson(REPO_CONFIG).display.customLine]) {
+for (const text of ['TestModel', '23%', hud.display.customLine]) {
   assert(result.stdout.includes(text), `HUD에 "${text}"이(가) 없다`);
 }
 console.log('확인 완료');

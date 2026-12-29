@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+# 해시가 OS마다 달라지지 않도록 스킬은 받은 그대로 저장한다.
+shared/skills/** -text

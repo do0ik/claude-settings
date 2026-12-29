@@ -1,0 +1,23 @@
+{
+  "settings.json": {
+    "language": "Korean",
+    "attribution": {
+      "commit": "",
+      "pr": "",
+      "sessionUrl": false
+    },
+    "cleanupPeriodDays": 365,
+    "autoCompactEnabled": false,
+    "idleCompaction": false,
+    "tui": "fullscreen",
+    "autoUpdatesChannel": "latest",
+    "modelSettings": {
+      "claude-opus-5-6": {
+        "autoCompactWindow": 700000
+      }
+    }
+  },
+  ".claude.json": {
+    "copyOnSelect": false
+  }
+}

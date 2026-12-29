@@ -2,7 +2,7 @@ name: test
 
 on:
   push:
-    paths-ignore: ['README.md', 'config.json']
+    paths-ignore: ['README.md', 'shared/**']
   workflow_dispatch:
 
 permissions:
@@ -42,16 +42,19 @@ jobs:
       - name: 멈춰야 할 때 멈추는지
         shell: cmd
         run: node test\guards.mjs
-      - name: 저장
+      - name: 설정과 스킬 동기화
         shell: cmd
-        run: save.cmd
+        run: node test\sync.mjs
+      - name: 방금 받은 설정을 백업하면 바뀐 것이 없다
+        shell: cmd
+        run: call save.cmd --quick && git diff --exit-code -- shared
       - name: Program Files의 Node, Git Bash가 있는 PC
         shell: powershell
         run: |
           $dir = "$env:ProgramFiles\node test"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item (Get-Command node).Source "$dir\node.exe"
-          & "$dir\node.exe" install.mjs
+          & "$dir\node.exe" install.mjs hud
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test\verify.mjs gitbash
           exit $LASTEXITCODE
@@ -60,14 +63,14 @@ jobs:
         shell: powershell
         run: |
           Rename-Item "$env:ProgramFiles\Git\bin\bash.exe" bash.off
-          .\install.cmd
+          .\install.cmd hud
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test\verify.mjs powershell
           exit $LASTEXITCODE
       - name: Program Files의 Node, Git Bash가 없는 PC
         shell: powershell
         run: |
-          & "$env:ProgramFiles\node test\node.exe" install.mjs
+          & "$env:ProgramFiles\node test\node.exe" install.mjs hud
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test\verify.mjs powershell
           exit $LASTEXITCODE
@@ -87,7 +90,8 @@ jobs:
       - run: node test/verify.mjs posix
       - run: ./install.sh
       - run: node test/guards.mjs
-      - run: ./save.sh
+      - run: node test/sync.mjs
+      - run: ./save.sh --quick && git diff --exit-code -- shared
 
   old-node:
     runs-on: ${{ matrix.os }}
