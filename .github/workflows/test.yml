@@ -2,11 +2,17 @@ name: test
 
 on:
   push:
-    paths-ignore: ['README.md', 'shared/**']
+    paths-ignore: ['README.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  GIT_AUTHOR_NAME: test
+  GIT_AUTHOR_EMAIL: test@example.com
+  GIT_COMMITTER_NAME: test
+  GIT_COMMITTER_EMAIL: test@example.com
 
 jobs:
   windows:
@@ -25,14 +31,15 @@ jobs:
         with:
           node-version: 24
       - run: npm install -g @anthropic-ai/claude-code
+      - run: node test/make-remote.mjs ../data.git
       - name: 설치 (cmd)
         if: matrix.from == 'cmd'
         shell: cmd
-        run: install.cmd
+        run: install.cmd --data ..\data.git
       - name: 설치 (PowerShell)
         if: matrix.from == 'powershell'
         shell: powershell
-        run: .\install.cmd
+        run: .\install.cmd --data ..\data.git
       - name: Git Bash가 있는 PC
         shell: cmd
         run: node test\verify.mjs gitbash
@@ -45,9 +52,13 @@ jobs:
       - name: 설정과 스킬 동기화
         shell: cmd
         run: node test\sync.mjs
+      # 커밋은 처음 데이터와 .gitattributes 추가, 두 개뿐이어야 한다.
       - name: 방금 받은 설정을 백업하면 바뀐 것이 없다
         shell: cmd
-        run: call save.cmd --quick && git diff --exit-code -- shared
+        run: |
+          call save.cmd --quick || exit /b 1
+          call save.cmd --quick || exit /b 1
+          git --git-dir=..\data.git rev-list --count main | findstr /X 2
       - name: Program Files의 Node, Git Bash가 있는 PC
         shell: powershell
         run: |
@@ -86,12 +97,13 @@ jobs:
         with:
           node-version: 24
       - run: npm install -g @anthropic-ai/claude-code
-      - run: ./install.sh
+      - run: node test/make-remote.mjs ../data.git
+      - run: ./install.sh --data ../data.git
       - run: node test/verify.mjs posix
       - run: ./install.sh
       - run: node test/guards.mjs
       - run: node test/sync.mjs
-      - run: ./save.sh --quick && git diff --exit-code -- shared
+      - run: ./save.sh --quick && ./save.sh --quick && [ "$(git --git-dir=../data.git rev-list --count main)" = 2 ]
 
   old-node:
     runs-on: ${{ matrix.os }}
@@ -100,8 +112,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, script: '.\install.cmd' }
-          - { os: ubuntu-latest, script: './install.sh' }
+          - { os: windows-latest, script: '.\install.cmd --data ../data.git' }
+          - { os: ubuntu-latest, script: './install.sh --data ../data.git' }
     env:
       CLAUDE_CONFIG_DIR: ${{ github.workspace }}/../claude-test
     steps:
@@ -110,6 +122,7 @@ jobs:
         with:
           node-version: 18
       - run: npm install -g @anthropic-ai/claude-code
+      - run: node test/make-remote.mjs ../data.git
       - name: Node 18이면 안내하고 멈춘다
         shell: pwsh
         run: |

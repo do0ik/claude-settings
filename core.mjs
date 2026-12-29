@@ -7,7 +7,6 @@ import readline from 'readline';
 import { fileURLToPath } from 'url';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const SHARED = path.join(HERE, 'shared');
 export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 export const SETTINGS = path.join(CLAUDE_DIR, 'settings.json');
 export const WINDOWS = process.platform === 'win32';
@@ -48,7 +47,8 @@ export function writeJson(file, value, mode = 0o600) {
   fs.renameSync(temp, target);
 }
 
-export const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+// 같은 초에 두 번 실행해도 겹치지 않게 한다.
+export const stamp = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${process.pid}`;
 const BACKUPS = path.join(CLAUDE_DIR, 'claude-settings-backups', stamp);
 
 // 한 번 실행하는 동안 같은 대상은 처음 상태만 백업한다.
@@ -141,7 +141,7 @@ export function requireClaude() {
 export const marketplaces = () => JSON.parse(claude(['plugin', 'marketplace', 'list', '--json'], { capture: true }));
 export const userPlugins = () => JSON.parse(claude(['plugin', 'list', '--json'], { capture: true })).filter((item) => item.scope === 'user');
 
-// ---- 공개 레포에 올리면 안 되는 내용
+// ---- 레포에 올리면 안 되는 내용
 
 const TOKENS = [
   /\b(?:sk|pk|rk)[-_](?:[a-z]+[-_])*[A-Za-z0-9_-]{20,}/,
@@ -166,12 +166,6 @@ export function findPrivate(text) {
   return found;
 }
 
-export function writeShared(file, value) {
-  const found = findPrivate(JSON.stringify(value));
-  if (found.length) throw new Stop(`${path.basename(file)}에 저장하지 않았습니다: ${found.join(', ')}`);
-  writeJson(file, value, 0o644);
-}
-
 // ---- 실행
 
 export function parseArgs(argv, names, flags) {
@@ -179,9 +173,9 @@ export function parseArgs(argv, names, flags) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (names.includes(arg)) options.items.push(arg);
-    else if (arg === '--skills' && argv[i + 1]) options.skills = argv[i += 1];
+    else if ((arg === '--skills' || arg === '--data') && argv[i + 1]) options[arg.slice(2)] = argv[i += 1];
     else if (flags.includes(arg)) options[arg.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = true;
-    else throw new Stop(`알 수 없는 인자입니다: ${arg}\n  항목: ${names.join(', ')}\n  옵션: ${[...flags, '--skills <all|none|이름,이름>'].join(', ')}`);
+    else throw new Stop(`알 수 없는 인자입니다: ${arg}\n  항목: ${names.join(', ')}\n  옵션: ${[...flags, '--skills <all|none|이름,이름>', '--data <레포 주소>'].join(', ')}`);
   }
   return options;
 }

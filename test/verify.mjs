@@ -3,15 +3,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { CLAUDE_DIR, SHARED, readJson } from '../core.mjs';
+import { CLAUDE_DIR, readJson } from '../core.mjs';
+import { readState } from '../data.mjs';
 
 const shell = process.argv[2] ?? 'posix';
-const hud = readJson(path.join(SHARED, 'hud.json'));
+const DATA = readState().data.dir;
+const hud = readJson(path.join(DATA, 'hud.json'));
 assert.deepEqual(readJson(path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'config.json')), hud, 'HUD 설정이 레포와 다르다');
 
 const settings = readJson(path.join(CLAUDE_DIR, 'settings.json'));
-assert.equal(settings.language, readJson(path.join(SHARED, 'settings.json'))['settings.json'].language, '일반 설정이 적용되지 않았다');
-for (const id of readJson(path.join(SHARED, 'plugins.json')).plugins) assert(settings.enabledPlugins[id], `${id}이(가) 켜져 있지 않다`);
+assert.equal(settings.language, readJson(path.join(DATA, 'settings.json'))['settings.json'].language, '일반 설정이 적용되지 않았다');
+for (const id of readJson(path.join(DATA, 'plugins.json')).plugins) assert(settings.enabledPlugins[id], `${id}이(가) 켜져 있지 않다`);
 
 const { command } = settings.statusLine;
 console.log(`[${shell}] ${command}`);

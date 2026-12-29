@@ -1,9 +1,10 @@
 // settings.json과 .claude.json 가운데 아래 목록의 키만 공유한다. 나머지는 읽거나 쓰지 않는다.
 import os from 'os';
 import path from 'path';
-import { CLAUDE_DIR, SETTINGS, SHARED, backup, readJson, same, say, show, writeJson, writeShared } from '../core.mjs';
+import { CLAUDE_DIR, SETTINGS, backup, readJson, same, say, show, writeJson } from '../core.mjs';
+import { shared as sharedPath, writeShared } from '../data.mjs';
 
-const REPO = path.join(SHARED, 'settings.json');
+const NAME = 'settings.json';
 // copyOnSelect만 여기에 있다. 로그인 정보도 있는 파일이라 내용을 출력하거나 백업하지 않는다.
 const GLOBAL = process.env.CLAUDE_CONFIG_DIR ? path.join(CLAUDE_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json');
 
@@ -54,7 +55,7 @@ function merge(from, to, spec) {
 }
 
 export function install({ dryRun }) {
-  const shared = readJson(REPO, {});
+  const shared = readJson(sharedPath(NAME), {});
   let total = 0;
   for (const spec of FILES) {
     const local = readJson(spec.file, {});
@@ -69,12 +70,12 @@ export function install({ dryRun }) {
 
 // 이 PC에 없는 키는 레포에 그대로 둔다.
 export function save() {
-  const shared = readJson(REPO, {});
+  const shared = readJson(sharedPath(NAME), {});
   let total = 0;
   for (const spec of FILES) {
     if (!shared[spec.section]) shared[spec.section] = {};
     total += merge(readJson(spec.file, {}), shared[spec.section], spec);
   }
-  if (total) writeShared(REPO, shared);
+  if (total) writeShared(NAME, shared);
   else say('바뀐 설정이 없습니다.');
 }

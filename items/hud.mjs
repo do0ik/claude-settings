@@ -3,16 +3,17 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import {
-  CLAUDE_DIR, SETTINGS, SHARED, Stop, WINDOWS, backup, canAsk, claude, confirm, marketplaces, readJson, requireClaude, same, say, userPlugins, writeJson, writeShared,
+  CLAUDE_DIR, SETTINGS, Stop, WINDOWS, backup, canAsk, claude, confirm, marketplaces, readJson, requireClaude, same, say, userPlugins, writeJson,
 } from '../core.mjs';
+import { shared, writeShared } from '../data.mjs';
 
-const REPO = path.join(SHARED, 'hud.json');
+const NAME = 'hud.json';
 const LOCAL = path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'config.json');
 const MARKETPLACE_REPO = 'jarrodwatts/claude-hud';
 const PLUGIN = 'claude-hud@claude-hud';
 
 // 줄바꿈이나 키 순서만 다른 것은 같은 설정으로 본다.
-const upToDate = () => fs.existsSync(LOCAL) && same(readJson(LOCAL), readJson(REPO, {}));
+const upToDate = () => fs.existsSync(LOCAL) && same(readJson(LOCAL), readJson(shared(NAME), {}));
 
 const marketplaceDir = () => (marketplaces().find((item) => item.name === 'claude-hud') || {}).installLocation;
 const pluginDir = () => (userPlugins().find((item) => item.id === PLUGIN) || {}).installPath;
@@ -101,8 +102,9 @@ async function confirmReplace(statusLine) {
 }
 
 export async function install({ dryRun }) {
+  if (!fs.existsSync(shared(NAME))) return say('레포에 HUD 설정이 없어 건너뜁니다.');
   requireClaude();
-  readJson(REPO);
+  readJson(shared(NAME));
   if (dryRun) {
     say(`  claude-hud: ${pluginDir() ? '설치됨' : '설치 예정'}`);
     say(`  HUD 설정: ${upToDate() ? '이미 레포와 같습니다' : '레포의 설정으로 바뀔 예정'}`);
@@ -131,7 +133,7 @@ export async function install({ dryRun }) {
   } else {
     backup(LOCAL, 'hud.json');
     fs.mkdirSync(path.dirname(LOCAL), { recursive: true });
-    fs.copyFileSync(REPO, LOCAL);
+    fs.copyFileSync(shared(NAME), LOCAL);
     say('HUD 설정: 적용');
   }
 
@@ -151,6 +153,6 @@ export async function install({ dryRun }) {
 export function save() {
   if (!fs.existsSync(LOCAL)) return say('이 PC에는 claude-hud 설정이 없어 건너뜁니다.');
   if (upToDate()) return say('바뀐 설정이 없습니다.');
-  writeShared(REPO, readJson(LOCAL));
+  writeShared(NAME, readJson(LOCAL));
   say('HUD 설정을 가져왔습니다.');
 }

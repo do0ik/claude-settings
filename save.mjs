@@ -1,7 +1,7 @@
-// 이 PC의 설정을 레포로 가져온다. 커밋은 직접 한다.
-// 사용법: save [settings] [plugins] [hud] [skills] [--quick] [--skills <all|none|이름,이름>]
-import { spawnSync } from 'child_process';
-import { HERE, ask, canAsk, parseArgs, run, runItems, say } from './core.mjs';
+// 이 PC의 설정을 데이터 레포에 백업한다.
+// 사용법: save [settings] [plugins] [hud] [skills] [--quick] [--no-push] [--skills <all|none|이름,이름>] [--data <레포 주소>]
+import { Stop, ask, canAsk, parseArgs, run, runItems, say } from './core.mjs';
+import { changeRepo, changes, openData, prepare, publish, shared } from './data.mjs';
 import { ITEMS, select } from './items/index.mjs';
 import { chooseReceived, chooseShared } from './items/skills.mjs';
 
@@ -17,24 +17,32 @@ async function settingsMenu() {
     const action = await menu('설정 변경', [
       ['공유할 스킬', chooseShared],
       ['이 PC가 받을 스킬', chooseReceived],
+      ['데이터 레포', changeRepo],
     ], '뒤로');
     if (!action) return;
-    await action();
+    try {
+      await action();
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      say(`\n${error.message}`);
+    }
   }
 }
 
 async function quickSave(options) {
+  prepare();
+  // 일부 항목이 막혀도 나머지는 올린다. 막힌 항목이 있으면 실패로 끝난다.
   await runItems(select(options.items), (item) => item.save(options));
-  say('\n==> 레포에서 바뀐 파일');
-  const status = spawnSync('git', ['status', '--short', '--', 'shared'], { cwd: HERE, encoding: 'utf8' });
-  say((status.stdout || '').trimEnd() || '없음');
-  if (status.stdout) say("\n'git diff'로 확인한 뒤 커밋하고 푸시하세요.");
+  say(`\n==> 데이터 레포\n${changes() || '바뀐 파일이 없습니다.'}`);
+  if (options.noPush) return say(`\n--no-push라 커밋하지 않았습니다: ${shared()}`);
+  return publish();
 }
 
 run(async () => {
-  const options = parseArgs(process.argv.slice(2), Object.keys(ITEMS), ['--quick']);
+  const options = parseArgs(process.argv.slice(2), Object.keys(ITEMS), ['--quick', '--no-push']);
+  await openData(options.data);
   // 무엇을 할지 이미 정해졌거나 물을 수 없으면 바로 백업한다.
-  if (options.quick || options.items.length || options.skills !== undefined || !canAsk()) return quickSave(options);
+  if (options.quick || options.items.length || options.skills !== undefined || options.noPush || !canAsk()) return quickSave(options);
   for (;;) {
     const action = await menu('Claude Code 설정 백업', [
       ['빠른 백업', () => quickSave(options)],

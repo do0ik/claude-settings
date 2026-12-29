@@ -1,24 +1,22 @@
 // 전역 스킬을 공유한다. 스킬에는 정해진 버전 항목이 없어 파일 내용의 해시로 비교한다.
-//   레포의 shared/skills.json: 백업할 스킬 선택과 스킬별 해시, 저장 날짜
+//   데이터 레포의 skills.json: 백업할 스킬 선택과 스킬별 해시, 저장 날짜
 //   이 PC의 claude-settings.json: 받을 스킬 선택과, 레포와 마지막으로 맞춘 해시
 import crypto from 'crypto';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import {
-  CLAUDE_DIR, SHARED, Stop, ask, backup, canAsk, confirm, findPrivate, pick, readJson, say, writeJson, writeShared,
+  CLAUDE_DIR, Stop, ask, backup, canAsk, confirm, findPrivate, pick, readJson, say,
 } from '../core.mjs';
+import { readState, shared, updateState, writeShared } from '../data.mjs';
 
 const LOCAL = path.join(CLAUDE_DIR, 'skills');
-const REPO = path.join(SHARED, 'skills');
-const MANIFEST = path.join(SHARED, 'skills.json');
-const STATE = path.join(CLAUDE_DIR, 'claude-settings.json');
+const MANIFEST = 'skills.json';
 const JUNK = new Set(['.DS_Store', 'Thumbs.db', '.git', 'node_modules', '__pycache__']);
 // synced는 claude.ai가 관리한다.
 const NAME = /^(?!synced$)[\w-][\w.-]*$/;
 
-const readManifest = () => ({ selected: null, skills: {}, ...readJson(MANIFEST, {}) });
-const readState = () => ({ receive: null, synced: {}, ...readJson(STATE, {}) });
+const readManifest = () => ({ selected: null, skills: {}, ...readJson(shared(MANIFEST), {}) });
+const repoDir = (...parts) => shared('skills', ...parts);
 
 function listFiles(dir, prefix = '') {
   const files = [];
@@ -58,15 +56,6 @@ function versionOf(dir) {
   return version ? version[1] : undefined;
 }
 
-// `npx skills`로 설치한 스킬은 출처가 여기에 남는다.
-function sourceOf(name) {
-  try {
-    return (readJson(path.join(os.homedir(), '.agents', '.skill-lock.json'), {}).skills || {})[name].source;
-  } catch (error) {
-    return undefined;
-  }
-}
-
 const describe = (parts) => {
   const text = parts.filter(Boolean).join(', ');
   return text && `(${text})`;
@@ -91,7 +80,7 @@ function replaceLocal(name) {
   // 점으로 시작해 스킬로 읽히지 않는다.
   const temp = path.join(path.dirname(target), `.${name}.${process.pid}.tmp`);
   try {
-    copyTo(path.join(REPO, name), temp);
+    copyTo(repoDir(name), temp);
     fs.rmSync(target, { recursive: true, force: true });
     fs.renameSync(temp, target);
   } finally {
@@ -121,16 +110,16 @@ function chosen(option, stored, all) {
 
 function showChanges(name) {
   const local = fingerprint(path.join(LOCAL, name)).files;
-  const repo = fingerprint(path.join(REPO, name)).files;
+  const repo = fingerprint(repoDir(name)).files;
   for (const file of [...new Set([...local.keys(), ...repo.keys()])].sort()) {
     if (local.get(file) === repo.get(file)) continue;
     say(`      ${file}: ${!local.has(file) ? '레포에만 있음' : !repo.has(file) ? '로컬에만 있음' : '내용이 다름'}`);
   }
 }
 
-const repoItems = (manifest) => scan(REPO).map((name) => {
-  const { savedAt, version, source } = manifest.skills[name] || {};
-  return { name, note: describe([version && `v${version}`, savedAt && `저장 ${savedAt.slice(0, 10)}`, source && `출처 ${source}`]) };
+const repoItems = (manifest) => scan(repoDir()).map((name) => {
+  const { savedAt, version } = manifest.skills[name] || {};
+  return { name, note: describe([version && `v${version}`, savedAt && `저장 ${savedAt.slice(0, 10)}`]) };
 });
 
 // ---- 설정 변경
@@ -138,21 +127,19 @@ const repoItems = (manifest) => scan(REPO).map((name) => {
 export async function chooseShared() {
   const manifest = readManifest();
   const local = scan(LOCAL);
-  const items = [...new Set([...local, ...scan(REPO)])].sort().map((name) => {
+  const items = [...new Set([...local, ...scan(repoDir())])].sort().map((name) => {
     const here = local.includes(name);
     const version = here && versionOf(path.join(LOCAL, name));
-    const source = sourceOf(name) || (manifest.skills[name] || {}).source;
-    return { name, note: describe([version && `v${version}`, source && `출처 ${source}`, !here && '이 PC에 없음']) };
+    return { name, note: describe([version && `v${version}`, !here && '이 PC에 없음']) };
   });
   if (!items.length) return say('공유할 수 있는 전역 스킬이 없습니다.');
-  say('\n이 레포는 공개될 수 있습니다. 남이 만든 스킬은 라이선스가 재배포를 허용하는지 확인하고 고르세요.');
   const selected = await pick('공유할 스킬', items, manifest.selected || []);
   if (!selected) return say('바꾸지 않았습니다.');
 
-  const dropped = scan(REPO).filter((name) => !selected.includes(name));
+  const dropped = scan(repoDir()).filter((name) => !selected.includes(name));
   if (dropped.length && await confirm(`선택하지 않은 스킬을 레포에서도 지울까요? ${dropped.join(', ')}`)) {
     for (const name of dropped) {
-      fs.rmSync(path.join(REPO, name), { recursive: true, force: true });
+      fs.rmSync(repoDir(name), { recursive: true, force: true });
       delete manifest.skills[name];
     }
   }
@@ -163,10 +150,9 @@ export async function chooseShared() {
 export async function chooseReceived() {
   const items = repoItems(readManifest());
   if (!items.length) return say('레포에 받을 스킬이 없습니다.');
-  const state = readState();
-  const receive = await pick('이 PC가 받을 스킬', items, state.receive || []);
+  const receive = await pick('이 PC가 받을 스킬', items, readState().receive || []);
   if (!receive) return say('바꾸지 않았습니다.');
-  writeJson(STATE, { ...state, receive });
+  updateState({ receive });
   say(`받을 스킬: ${receive.join(', ') || '없음'}\ninstall을 실행하면 적용됩니다.`);
 }
 
@@ -179,6 +165,7 @@ export function save(options) {
   const selected = chosen(options.skills, manifest.selected, local);
   if (!selected) {
     if (local.length) say(`공유할 스킬을 고른 적이 없어 스킬은 백업하지 않았습니다.\n  save의 '설정 변경 > 공유할 스킬'에서 고를 수 있습니다: ${local.join(', ')}`);
+    else say('이 PC에 공유할 전역 스킬이 없습니다.');
     return;
   }
 
@@ -191,7 +178,7 @@ export function save(options) {
     }
     try {
       const { hash } = fingerprint(dir);
-      const status = compare(hash, hashOf(REPO, name), state.synced[name]);
+      const status = compare(hash, hashOf(repoDir(), name), state.synced[name]);
       if (status === 'same') {
         say(`  ${name}: 바뀌지 않음`);
       } else if (status === 'repo-newer') {
@@ -210,10 +197,9 @@ export function save(options) {
           blocked.push(`${name}: 저장하지 않았습니다. ${[...found].join(', ')}`);
           continue;
         }
-        copyTo(dir, path.join(REPO, name));
+        copyTo(dir, repoDir(name));
         const version = versionOf(dir);
-        const source = sourceOf(name);
-        manifest.skills[name] = { hash, savedAt: new Date().toISOString(), ...(version && { version }), ...(source && { source }) };
+        manifest.skills[name] = { hash, savedAt: new Date().toISOString(), ...(version && { version }) };
         say(`  ${name}: ${status === 'local-only' ? '추가' : '업데이트'} (${short(hash)})`);
       }
       state.synced[name] = hash;
@@ -223,7 +209,7 @@ export function save(options) {
     }
   }
   writeShared(MANIFEST, manifest);
-  if (selected.length) writeJson(STATE, state);
+  if (selected.length) updateState({ synced: state.synced });
   const fresh = local.filter((name) => !selected.includes(name) && !manifest.skills[name]);
   if (fresh.length) say(`  공유하지 않는 스킬: ${fresh.join(', ')}`);
   if (blocked.length) throw new Stop(blocked.join('\n  '));
@@ -234,7 +220,7 @@ export function save(options) {
 export async function install(options) {
   const { dryRun } = options;
   const manifest = readManifest();
-  const available = scan(REPO);
+  const available = scan(repoDir());
   if (!available.length) return say('레포에 공유된 스킬이 없습니다.');
   let state = readState();
   if (options.skills === undefined && !state.receive && canAsk() && !dryRun) {
@@ -246,13 +232,13 @@ export async function install(options) {
 
   const undecided = [];
   for (const name of receive.filter((item) => available.includes(item))) {
-    const repo = hashOf(REPO, name);
+    const repo = hashOf(repoDir(), name);
     const local = hashOf(LOCAL, name);
     if (!local && fs.existsSync(path.join(LOCAL, name))) {
       undecided.push(`${name}: 같은 이름의 폴더가 있지만 스킬이 아니어서 그대로 뒀습니다.`);
       continue;
     }
-    const version = versionOf(path.join(REPO, name));
+    const version = versionOf(repoDir(name));
     const saved = (manifest.skills[name] || {}).savedAt;
     const detail = describe([version && `v${version}`, saved && `저장 ${saved.slice(0, 10)}`, short(repo)]);
     const status = compare(local, repo, state.synced[name]);
@@ -263,7 +249,9 @@ export async function install(options) {
       say(`  ${name}: 로컬이 최신이라 그대로 둡니다. save로 백업할 수 있습니다.`);
       continue;
     } else if (status === 'repo-only' || status === 'repo-newer') {
-      say(`  ${name}: ${status === 'repo-only' ? '새로 설치' : '업데이트'} ${detail}`);
+      const removed = status === 'repo-only' && state.synced[name];
+      say(`  ${name}: ${removed ? '이 PC에서 지워져 다시 설치' : status === 'repo-only' ? '새로 설치' : '업데이트'} ${detail}`);
+      if (removed) say("    받지 않으려면 save의 '설정 변경 > 이 PC가 받을 스킬'에서 끄세요.");
       write = true;
     } else {
       say(`  ${name}: 충돌. 이 PC와 레포의 내용이 서로 다릅니다 ${detail}`);
@@ -280,7 +268,7 @@ export async function install(options) {
     if (write) replaceLocal(name);
     // 로컬을 유지하기로 했다면 레포의 것을 확인한 셈이므로, 이후에는 로컬이 최신으로 보인다.
     state.synced[name] = repo;
-    writeJson(STATE, state);
+    updateState({ synced: state.synced });
   }
   const skipped = available.filter((name) => !receive.includes(name));
   if (skipped.length) say(`  받지 않는 스킬: ${skipped.join(', ')}`);

@@ -1,0 +1,8 @@
+{
+  "marketplaces": {
+    "claude-plugins-official": "anthropics/claude-plugins-official"
+  },
+  "plugins": [
+    "context7@claude-plugins-official"
+  ]
+}

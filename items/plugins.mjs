@@ -1,13 +1,13 @@
 // 켜 둔 플러그인 목록을 공유한다. claude-hud는 hud 항목이 맡는다.
-import path from 'path';
-import { SHARED, Stop, claude, marketplaces, readJson, requireClaude, same, say, userPlugins, writeShared } from '../core.mjs';
+import { Stop, claude, marketplaces, readJson, requireClaude, same, say, userPlugins } from '../core.mjs';
+import { shared as sharedPath, writeShared } from '../data.mjs';
 
-const REPO = path.join(SHARED, 'plugins.json');
+const NAME = 'plugins.json';
 const EXCLUDED = /^claude-hud@|@builtin$/;
 
 export function install({ dryRun }) {
   requireClaude();
-  const shared = readJson(REPO, {});
+  const shared = readJson(sharedPath(NAME), {});
   const known = new Set(marketplaces().map((item) => item.name));
   const installed = new Map(userPlugins().map((item) => [item.id, item]));
   let changed = 0;
@@ -34,7 +34,7 @@ export function install({ dryRun }) {
 
 export function save() {
   requireClaude();
-  const before = readJson(REPO, {});
+  const before = readJson(sharedPath(NAME), {});
   const sources = new Map(marketplaces().filter((item) => item.source === 'github' && item.repo).map((item) => [item.name, item.repo]));
   const local = userPlugins().filter((item) => !EXCLUDED.test(item.id));
   const localIds = new Set(local.map((item) => item.id));
@@ -60,5 +60,5 @@ export function save() {
   if (same(before, after)) return say('바뀐 플러그인이 없습니다.');
   for (const id of list) if (!(before.plugins || []).includes(id)) say(`  추가: ${id}`);
   for (const id of before.plugins || []) if (!plugins.has(id)) say(`  제외: ${id}`);
-  writeShared(REPO, after);
+  writeShared(NAME, after);
 }
