@@ -54,11 +54,14 @@ jobs:
         run: node test\sync.mjs
       # 커밋은 처음 데이터와 .gitattributes 추가, 두 개뿐이어야 한다.
       - name: 방금 받은 설정을 백업하면 바뀐 것이 없다
-        shell: cmd
+        shell: powershell
         run: |
-          call save.cmd --quick || exit /b 1
-          call save.cmd --quick || exit /b 1
-          git --git-dir=..\data.git rev-list --count main | findstr /X 2
+          .\save.cmd --quick
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\save.cmd --quick
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $count = [int](git --git-dir=..\data.git rev-list --count main)
+          if ($count -ne 2) { throw "commits: $count" }
       - name: Program Files의 Node, Git Bash가 있는 PC
         shell: powershell
         run: |
