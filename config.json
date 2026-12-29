@@ -1,0 +1,59 @@
+{
+  "gitStatus": {
+    "showAheadBehind": false,
+    "showWorktree": true,
+    "showDirty": false
+  },
+  "elementOrder": [
+    "project",
+    "environment",
+    "addedDirs",
+    "context",
+    "compactions",
+    "usage",
+    "promptCache",
+    "cacheHitRate",
+    "memory",
+    "tools",
+    "skills",
+    "mcp",
+    "agents",
+    "todos",
+    "sessionTime"
+  ],
+  "display": {
+    "showTools": true,
+    "showAgents": true,
+    "showTodos": true,
+    "showEffortLevel": true,
+    "sevenDayThreshold": 0,
+    "showSkills": true,
+    "showMcp": true,
+    "toolNameMaxLength": 20,
+    "showAuth": false,
+    "showClaudeCodeVersion": false,
+    "showMemoryUsage": false,
+    "customLine": "Keep prompts simple.",
+    "showDuration": true,
+    "showConfigCounts": true,
+    "mergeGroups": [
+      [
+        "project",
+        "environment"
+      ],
+      [
+        "context",
+        "compactions",
+        "usage"
+      ],
+      [
+        "tools",
+        "skills",
+        "mcp"
+      ]
+    ],
+    "usageCompact": true,
+    "showCompactions": true,
+    "showAgentCount": true
+  }
+}
