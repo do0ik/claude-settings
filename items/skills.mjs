@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {
-  CLAUDE_DIR, Stop, ask, backup, canAsk, confirm, findPrivate, pick, readJson, say,
+  CLAUDE_DIR, Stop, ask, backup, canAsk, compare, confirm, findPrivate, pick, readJson, say,
 } from '../core.mjs';
 import { readState, shared, updateState, writeShared } from '../data.mjs';
 
@@ -86,16 +86,6 @@ function replaceLocal(name) {
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
-}
-
-// synced는 레포와 이 PC가 마지막으로 같았던 때의 해시다.
-function compare(local, repo, synced) {
-  if (!repo) return 'local-only';
-  if (!local) return 'repo-only';
-  if (local === repo) return 'same';
-  if (synced && synced === local) return 'repo-newer';
-  if (synced && synced === repo) return 'local-newer';
-  return 'conflict';
 }
 
 function chosen(option, stored, all) {

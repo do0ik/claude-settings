@@ -62,6 +62,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $count = [int](git --git-dir=..\data.git rev-list --count main)
           if ($count -ne 2) { throw "commits: $count" }
+      - name: 이미 HUD를 쓰는 PC
+        shell: cmd
+        run: node test\hud.mjs
       - name: Program Files의 Node, Git Bash가 있는 PC
         shell: powershell
         run: |
@@ -107,6 +110,7 @@ jobs:
       - run: node test/guards.mjs
       - run: node test/sync.mjs
       - run: ./save.sh --quick && ./save.sh --quick && [ "$(git --git-dir=../data.git rev-list --count main)" = 2 ]
+      - run: node test/hud.mjs
 
   old-node:
     runs-on: ${{ matrix.os }}

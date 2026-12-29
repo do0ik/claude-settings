@@ -3,17 +3,18 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import {
-  CLAUDE_DIR, SETTINGS, Stop, WINDOWS, backup, canAsk, claude, confirm, marketplaces, readJson, requireClaude, same, say, userPlugins, writeJson,
+  CLAUDE_DIR, SETTINGS, Stop, WINDOWS, ask, backup, canAsk, claude, compare, confirm, digest, marketplaces, readJson, requireClaude, same, say, show, userPlugins, writeJson,
 } from '../core.mjs';
-import { shared, writeShared } from '../data.mjs';
+import { readState, shared, updateState, writeShared } from '../data.mjs';
 
 const NAME = 'hud.json';
 const LOCAL = path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'config.json');
 const MARKETPLACE_REPO = 'jarrodwatts/claude-hud';
 const PLUGIN = 'claude-hud@claude-hud';
 
-// 줄바꿈이나 키 순서만 다른 것은 같은 설정으로 본다.
-const upToDate = () => fs.existsSync(LOCAL) && same(readJson(LOCAL), readJson(shared(NAME), {}));
+const hashOf = (file) => (fs.existsSync(file) ? digest(readJson(file)) : null);
+const status = () => compare(hashOf(LOCAL), hashOf(shared(NAME)), readState().hud);
+const remember = () => updateState({ hud: hashOf(shared(NAME)) });
 
 const marketplaceDir = () => (marketplaces().find((item) => item.name === 'claude-hud') || {}).installLocation;
 const pluginDir = () => (userPlugins().find((item) => item.id === PLUGIN) || {}).installPath;
@@ -101,13 +102,66 @@ async function confirmReplace(statusLine) {
   return true;
 }
 
+const PREVIEW = {
+  same: '이미 레포와 같습니다',
+  'repo-only': '레포의 설정으로 바뀔 예정',
+  'repo-newer': '레포의 설정으로 바뀔 예정',
+  'local-newer': '이 PC가 최신이라 그대로 둘 예정',
+  conflict: '레포와 서로 달라 어느 쪽을 쓸지 물을 예정',
+};
+
+// { a: { b: 1 } } → [['a.b', 1]]. 배열은 하나의 값으로 본다.
+function flatten(value, prefix = '') {
+  return Object.entries(value).flatMap(([key, item]) => (item && typeof item === 'object' && !Array.isArray(item)
+    ? flatten(item, `${prefix}${key}.`) : [[prefix + key, item]]));
+}
+
+function showDifferences() {
+  const local = new Map(flatten(readJson(LOCAL)));
+  const repo = new Map(flatten(readJson(shared(NAME))));
+  for (const key of [...new Set([...local.keys(), ...repo.keys()])].sort()) {
+    if (!same(local.get(key), repo.get(key))) say(`  ${key}: 이 PC ${show(local.get(key))}, 레포 ${show(repo.get(key))}`);
+  }
+}
+
+// HUD 설정을 맞춘다. 정하지 못했으면 이유를 돌려준다.
+async function applyConfig() {
+  const state = status();
+  if (state === 'local-newer') {
+    say('HUD 설정: 이 PC가 최신이라 그대로 둡니다. save로 백업할 수 있습니다.');
+    return null;
+  }
+  if (state === 'conflict') {
+    say('HUD 설정: 이 PC와 레포의 내용이 서로 다릅니다.');
+    showDifferences();
+    if (!canAsk()) return 'HUD 설정이 서로 다른데 물을 수 없어 이 PC의 것을 그대로 뒀습니다. 터미널에서 직접 실행하세요.';
+    if (!/^r$/i.test(await ask('이 PC의 설정 유지는 Enter, 레포 것으로 교체는 r: '))) {
+      say('이 PC의 설정을 유지합니다. 다음 save에서 레포에 저장됩니다.');
+      remember();
+      return null;
+    }
+  }
+  if (state === 'same') {
+    say('HUD 설정: 이미 레포와 같습니다.');
+  } else {
+    backup(LOCAL, 'hud.json');
+    fs.mkdirSync(path.dirname(LOCAL), { recursive: true });
+    fs.copyFileSync(shared(NAME), LOCAL);
+    say('HUD 설정: 레포의 설정을 적용했습니다.');
+  }
+  remember();
+  return null;
+}
+
 export async function install({ dryRun }) {
   if (!fs.existsSync(shared(NAME))) return say('레포에 HUD 설정이 없어 건너뜁니다.');
   requireClaude();
   readJson(shared(NAME));
   if (dryRun) {
     say(`  claude-hud: ${pluginDir() ? '설치됨' : '설치 예정'}`);
-    say(`  HUD 설정: ${upToDate() ? '이미 레포와 같습니다' : '레포의 설정으로 바뀔 예정'}`);
+    const state = status();
+    say(`  HUD 설정: ${PREVIEW[state]}`);
+    if (state === 'conflict') showDifferences();
     return;
   }
 
@@ -128,14 +182,7 @@ export async function install({ dryRun }) {
   // 무엇이든 바꾸기 전에 묻는다.
   const replace = await confirmReplace(facts.statusLine);
 
-  if (upToDate()) {
-    say('HUD 설정: 이미 레포와 같습니다.');
-  } else {
-    backup(LOCAL, 'hud.json');
-    fs.mkdirSync(path.dirname(LOCAL), { recursive: true });
-    fs.copyFileSync(shared(NAME), LOCAL);
-    say('HUD 설정: 적용');
-  }
+  const undecided = await applyConfig();
 
   // 현재 node의 전체 경로가 기록된다.
   const args = ['install'];
@@ -148,11 +195,19 @@ export async function install({ dryRun }) {
   const problems = doctor(file).config.problems || [];
   say(`statusLine: 연결됨\n설정 문제: ${problems.length ? JSON.stringify(problems) : '없음'}\n`);
   hud(file, ['preview']);
+  if (undecided) throw new Stop(undecided);
 }
 
 export function save() {
   if (!fs.existsSync(LOCAL)) return say('이 PC에는 claude-hud 설정이 없어 건너뜁니다.');
-  if (upToDate()) return say('바뀐 설정이 없습니다.');
-  writeShared(NAME, readJson(LOCAL));
-  say('HUD 설정을 가져왔습니다.');
+  const state = status();
+  if (state === 'repo-newer') return say('레포의 HUD 설정이 최신이라 덮어쓰지 않았습니다. install로 받으세요.');
+  if (state === 'conflict') throw new Stop('HUD 설정이 레포와 서로 달라 저장하지 않았습니다. install에서 어느 쪽을 쓸지 고르세요.');
+  if (state === 'same') {
+    say('바뀐 설정이 없습니다.');
+  } else {
+    writeShared(NAME, readJson(LOCAL));
+    say('HUD 설정을 가져왔습니다.');
+  }
+  return remember();
 }

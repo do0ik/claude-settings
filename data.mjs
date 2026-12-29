@@ -12,8 +12,8 @@ const DEFAULT_NAME = 'claude-settings-data';
 const DEFAULT_DIR = process.env.CLAUDE_CONFIG_DIR ? path.join(CLAUDE_DIR, DEFAULT_NAME) : path.join(os.homedir(), `.${DEFAULT_NAME}`);
 const CONTENTS = ['settings.json', 'plugins.json', 'hud.json', 'skills.json', 'skills'];
 
-// 이 PC에만 두는 것: 데이터 레포의 위치, 받을 스킬, 레포와 마지막으로 맞춘 스킬의 해시.
-export const readState = () => ({ data: null, receive: null, synced: {}, ...readJson(STATE, {}) });
+// 이 PC에만 두는 것: 데이터 레포의 위치, 받을 스킬, 레포와 마지막으로 맞춘 스킬(synced)과 HUD 설정(hud)의 해시.
+export const readState = () => ({ data: null, receive: null, synced: {}, hud: null, ...readJson(STATE, {}) });
 export const updateState = (changes) => writeJson(STATE, { ...readState(), ...changes });
 
 let current = null;
@@ -80,7 +80,7 @@ function prepareTarget(dir) {
 function activate(dir) {
   current = dir;
   // 다른 레포로 바뀌면 이전 레포를 기준으로 한 기록은 의미가 없다.
-  updateState({ data: { dir }, receive: null, synced: {} });
+  updateState({ data: { dir }, receive: null, synced: {}, hud: null });
   say(`데이터 레포를 연결했습니다: ${originOf(dir)}\n  위치: ${dir}`);
 }
 

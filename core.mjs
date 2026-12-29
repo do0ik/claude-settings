@@ -1,5 +1,6 @@
 // 모든 항목이 함께 쓰는 것: 경로, JSON 읽기와 쓰기, 질문, claude 실행.
 import { spawnSync } from 'child_process';
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -16,6 +17,8 @@ export class Stop extends Error {}
 
 export const say = (text = '') => console.log(text);
 export const same = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+// 키 순서와 줄바꿈이 달라도 내용이 같으면 같은 해시가 나온다.
+export const digest = (value) => crypto.createHash('sha256').update(JSON.stringify(sortKeys(value))).digest('hex');
 export const show = (value) => (value === undefined ? '(없음)' : JSON.stringify(value));
 
 function sortKeys(value) {
@@ -58,6 +61,18 @@ export function backup(source, name) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.cpSync(source, target, { recursive: true, dereference: true });
   say(`백업: ${target}`);
+}
+
+// ---- 비교
+
+// synced는 레포와 이 PC가 마지막으로 같았던 때의 해시다.
+export function compare(local, repo, synced) {
+  if (!repo) return 'local-only';
+  if (!local) return 'repo-only';
+  if (local === repo) return 'same';
+  if (synced && synced === local) return 'repo-newer';
+  if (synced && synced === repo) return 'local-newer';
+  return 'conflict';
 }
 
 // ---- 질문
