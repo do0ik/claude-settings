@@ -117,7 +117,7 @@ const tests = {
     // 설정 변경 > 공유할 스킬 > 1번 켜기 > 저장 > 뒤로 > 종료
     has(run('A', ['save.mjs'], { answers: ['2', '1', '1', '', '', ''] }), '1. [ ] alpha', '1. [x] alpha', 'v1.2.0', '공유할 스킬: alpha');
     assert.deepEqual(read(data('A', 'skills.json')).selected, ['alpha']);
-    has(run('A', ['save.mjs', '--quick', 'skills']), 'alpha: 추가', '공유하지 않는 스킬: beta');
+    has(run('A', ['save.mjs', '--quick', 'skills']), 'alpha: 추가', '공유하지 않는 스킬: beta', '새 파일  skills/alpha/scripts/실행.sh');
     assert.deepEqual(fs.readdirSync(data('A', 'skills')), ['alpha']);
     const saved = read(data('A', 'skills.json')).skills.alpha;
     assert(saved.hash && saved.savedAt && saved.version === '1.2.0');
@@ -133,7 +133,7 @@ const tests = {
   },
   '레포만 바뀌면 업데이트하고 이전 것을 백업한다'() {
     fs.appendFileSync(skill('A', 'alpha'), 'A에서 수정\n');
-    has(run('A', ['save.mjs', '--quick', 'skills']), 'alpha: 업데이트');
+    has(run('A', ['save.mjs', '--quick', 'skills']), 'alpha: 업데이트', '수정  skills/alpha/SKILL.md');
     // B는 아직 옛 내용이다. 그대로 백업하면 A의 수정이 사라지므로 막아야 한다.
     has(run('B', ['save.mjs', '--quick', 'skills']), '레포가 최신이라 덮어쓰지 않았습니다');
     has(run('B', ['install.mjs', 'skills']), 'alpha: 업데이트', '백업:');
@@ -191,7 +191,7 @@ const tests = {
   '공유를 그만둘 때 레포에서 지울지 묻는다'() {
     // 1번(alpha)만 선택된 상태로 저장 > beta를 지우는 데 동의
     has(run('A', ['save.mjs'], { answers: ['2', '1', '', 'y', '', ''] }), '레포에서도 지울까요? beta');
-    run('A', ['save.mjs', '--quick', 'skills']);
+    has(run('A', ['save.mjs', '--quick', 'skills']), '삭제  skills/beta/SKILL.md');
     assert.equal(git(remote, 'ls-tree', '--name-only', 'main:skills'), 'alpha');
     assert.deepEqual(fs.readdirSync(data('A', 'skills')), ['alpha']);
     assert(fs.existsSync(skill('A', 'beta')));

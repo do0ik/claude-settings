@@ -214,8 +214,14 @@ export async function openData(address) {
 // 스킬의 해시가 OS마다 달라지지 않도록 줄바꿈을 바꾸지 않는다.
 const ATTRIBUTES = '* text=auto eol=lf\nskills/** -text\n';
 
+// 커밋하기 전의 바뀐 파일을 Git 기호 대신 말로 보여 준다.
 export function changes() {
-  return git(['status', '--short', '-uall', '--', '.']).out;
+  const entries = git(['status', '--porcelain', '-z', '-uall', '--no-renames', '--', '.']).out.split('\0').filter(Boolean);
+  return entries.map((entry) => {
+    const code = entry.slice(0, 2);
+    const kind = code.includes('D') ? '삭제' : /[?A]/.test(code) ? '새 파일' : '수정';
+    return `  ${kind}  ${entry.slice(3)}`;
+  }).join('\n');
 }
 
 export function prepare() {
